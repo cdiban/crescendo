@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Crescendo API
-  version: 0.7.0
+  version: 0.8.0
   description: |
     Contrato de la API de Crescendo. Fuente de verdad compartida por Crescendo Back y Crescendo Front.
     Cualquier cambio se propone al orquestador (Crescendo) antes de aplicarse.
@@ -38,6 +38,15 @@ info:
         día) se divide por el factor de cada split registrado con fecha en (fecha del precio, fecha valorizada].
       · DPA (`/dividends/per-share`, calendario): se expresa en **acciones actuales**: DPA del pago / factor de cada split registrado
         con fecha posterior a `exDate` (o a `paymentDate` si no hay). El dividendo registrado (`perShare`, `quantity`) no cambia.
+    - (v0.8) Dividendo anual por acción **vigente** = el manual del instrumento (`annualDividendPerShare`) si existe; si no, el
+      **calculado** para el usuario autenticado; si no, null. Calculado (moneda del instrumento, bruto, acciones actuales, 10 decimales):
+      · Ventanas W1 = (hoy − 12 meses, hoy], W2 y W3 = los 12 meses anteriores a cada una (mismos bordes que el TTM de v0.6).
+        Sólo cuentan las ventanas **completas**: la cantidad del usuario (todas sus cuentas) es > 0 todos los días de la ventana.
+      · Total de una ventana = Σ DPA (convención v0.6/v0.7) de los dividendos con `paymentDate` en la ventana y ≤ hoy
+        (PAID o ANNOUNCED), filtrados por tipo **antes** de agrupar por fecha de pago. Mercado XSGO: PROVISIONAL y FINAL, y OTHER sólo si
+        `paymentDate` es de 2025; ADDITIONAL no cuenta. Otros mercados: REGULAR y OTHER; SPECIAL no cuenta. Ventana sin pagos = 0.
+      · Calculado = promedio de los totales de las ventanas completas; null si no hay ninguna.
+      · Todo campo derivado del dividendo anual (ingreso esperado, yields, resumen, asignación, proyección) usa el **vigente**.
 servers:
   - url: /api/v1
 tags:
@@ -1260,7 +1269,7 @@ components:
       enum: [STOCK, ETF, FUND, REIT]
     Instrument:
       type: object
-      required: [id, symbol, marketCode, name, type, currency, sector, industry, withholdingRate, effectiveWithholdingRate, annualDividendPerShare, priceSymbol, effectivePriceSymbol, lastPrice]
+      required: [id, symbol, marketCode, name, type, currency, sector, industry, withholdingRate, effectiveWithholdingRate, annualDividendPerShare, effectiveAnnualDividendPerShare, annualDividendSource, annualDividendNeedsManual, priceSymbol, effectivePriceSymbol, lastPrice]
       properties:
         id: { type: string, format: uuid }
         symbol: { type: string, examples: [PEHUENCHE] }
@@ -1272,7 +1281,10 @@ components:
         industry: { type: [string, 'null'] }
         withholdingRate: { description: Override de retención; null = usa la del mercado, oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }] }
         effectiveWithholdingRate: { $ref: '#/components/schemas/Decimal' }
-        annualDividendPerShare: { description: Dividendo anual esperado por acción (manual, moneda del instrumento), oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }] }
+        annualDividendPerShare: { description: 'Dividendo anual por acción **manual** (moneda del instrumento, global). Es el que se edita; null = sin manual (se usa el calculado, v0.8)', oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }] }
+        effectiveAnnualDividendPerShare: { description: '(v0.8) Valor vigente para el usuario autenticado: manual ?? calculado ?? null (ver convención v0.8)', oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }] }
+        annualDividendSource: { description: '(v0.8) Origen del valor vigente; null si no hay', oneOf: [{ type: string, enum: [MANUAL, CALCULATED] }, { type: 'null' }] }
+        annualDividendNeedsManual: { type: boolean, description: '(v0.8) true si el usuario tiene hoy posición abierta en el instrumento y el calculado es null (ninguna ventana de 12 meses completa), haya o no manual' }
         priceSymbol: { type: [string, 'null'], description: '(v0.4) Override del símbolo en el proveedor de precios; null = derivado' }
         effectivePriceSymbol: { type: [string, 'null'], description: '(v0.4) Símbolo usado con el proveedor (XSGO → "<SYMBOL>.SN", US → símbolo con "." reemplazado por "-"); null = sin cobertura (sólo precio manual)' }
         lastPrice: { oneOf: [{ $ref: '#/components/schemas/Quote' }, { type: 'null' }] }
@@ -1591,8 +1603,8 @@ components:
         realizedGain: { $ref: '#/components/schemas/Decimal', description: Acumulada por ventas }
         dividendsGross: { $ref: '#/components/schemas/Decimal', description: Dividendos PAID cobrados (histórico total) }
         dividendsNet: { $ref: '#/components/schemas/Decimal' }
-        annualDividendPerShare: { oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }] }
-        expectedAnnualIncomeGross: { oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }], description: quantity × annualDividendPerShare }
+        annualDividendPerShare: { description: '(v0.8) Valor **vigente** (manual ?? calculado), igual al effectiveAnnualDividendPerShare del instrumento', oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }] }
+        expectedAnnualIncomeGross: { oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }], description: quantity × annualDividendPerShare (vigente) }
         yieldOnCost: { oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }], description: annualDividendPerShare / averageCost, fracción }
         firstTradeDate: { $ref: '#/components/schemas/Date' }
         paymentMonths: { type: array, items: { type: integer, minimum: 1, maximum: 12 }, description: Meses con dividendos PAID en los últimos 12 meses (equivale a "Meses de pago" del Excel) }
@@ -1805,7 +1817,7 @@ components:
             netYearToDate: { $ref: '#/components/schemas/Decimal' }
             netLast12Months: { $ref: '#/components/schemas/Decimal' }
             netTotal: { $ref: '#/components/schemas/Decimal' }
-            expectedAnnualGross: { $ref: '#/components/schemas/Decimal', description: Σ quantity × annualDividendPerShare a TC actual }
+            expectedAnnualGross: { $ref: '#/components/schemas/Decimal', description: Σ quantity × annualDividendPerShare vigente (v0.8) a TC actual }
             currentYield: { oneOf: [{ $ref: '#/components/schemas/Decimal' }, { type: 'null' }], description: (v0.4) expectedAnnualGross / marketValue, fracción }
             expectedAnnualNet: { $ref: '#/components/schemas/Decimal', description: '(v0.5) Σ cantidad × dividendo anual por acción × (1 − retención efectiva), a TC actual' }
         incomeGoal:

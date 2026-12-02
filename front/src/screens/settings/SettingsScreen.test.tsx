@@ -88,7 +88,7 @@ describe('SettingsScreen — instrumentos', () => {
 
     expect(calls(fetchMock)).toContain('GET /api/v1/instruments?limit=100&offset=0');
     expect(text(rowOf('Lista de instrumentos', /^KO/))).toMatch(
-      /^KOUSCoca-ColaAcciónUSDConsumer \/ BeveragesKOUS\$68,2003-10-2026 · Proveedor15% \(mercado\)US\$2,04EditarRegistrar precioSplits$/,
+      /^KOUSCoca-ColaAcciónUSDConsumer \/ BeveragesKOUS\$68,2003-10-2026 · Proveedor15% \(mercado\)US\$2,04ManualEditarRegistrar precioSplits$/,
     );
     expect(text(rowOf('Lista de instrumentos', /^BITO/))).toBe('BITOUSBITOETFUSD—BITO-X(personalizado)—30%—EditarRegistrar precioSplits');
 
@@ -134,6 +134,67 @@ describe('SettingsScreen — instrumentos', () => {
 
     await vi.waitFor(() => expect(calls(fetchMock)).toContain(`PATCH /api/v1/instruments/${BITO}`));
     expect(lastBody(fetchMock, `PATCH /api/v1/instruments/${BITO}`)).toMatchObject({ priceSymbol: null });
+  });
+
+  it('dividendo anual (v0.8): sólo el vigente con su origen, "—" sin valor y aviso cuando falta el manual', async () => {
+    const items: typeof instruments = [
+      { ...instruments[0]!, annualDividendNeedsManual: true }, // manual y aun así alerta
+      { ...instruments[1]!, annualDividendPerShare: null, effectiveAnnualDividendPerShare: '1.95', annualDividendSource: 'CALCULATED' },
+      { ...instruments[2]!, annualDividendNeedsManual: true }, // sin manual ni calculado
+    ];
+    mockFetch([routes()[0]!, routes()[1]!, { method: 'GET', path: '/api/v1/instruments', status: 200, body: page(items) }]);
+    render(<SettingsScreen api={createApi()} />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Instrumentos' }));
+    await screen.findByRole('region', { name: 'Lista de instrumentos' });
+    const warning = 'Ingresar a mano';
+
+    const peh = text(rowOf('Lista de instrumentos', /^PEHUENCHE/));
+    expect(peh).toMatch(/266.*Manual.*Ingresar a mano/);
+    expect(peh).not.toMatch(/Calculado/);
+
+    const ko = text(rowOf('Lista de instrumentos', /^KO/));
+    expect(ko).toMatch(/1,95.*Calculado/);
+    expect(ko).not.toMatch(/Manual|2,04/);
+    expect(ko).not.toContain(warning);
+
+    const bito = within(rowOf('Lista de instrumentos', /^BITO/));
+    const cell = bito.getAllByRole('cell').find((c) => text(c).includes(warning))!;
+    expect(text(cell)).toBe('—Ingresar a mano');
+  });
+
+  it('el aviso "Ingresar a mano" explica el motivo completo en una ayuda accesible por teclado', async () => {
+    const items: typeof instruments = [{ ...instruments[2]!, annualDividendNeedsManual: true }];
+    mockFetch([routes()[0]!, routes()[1]!, { method: 'GET', path: '/api/v1/instruments', status: 200, body: page(items) }]);
+    render(<SettingsScreen api={createApi()} />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Instrumentos' }));
+    await screen.findByRole('region', { name: 'Lista de instrumentos' });
+
+    const help = within(rowOf('Lista de instrumentos', /^BITO/)).getByRole('button', { name: 'Cómo se calcula: dividendo anual' });
+    help.focus();
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toBe(
+      'Menos de 12 meses en cartera: no se puede calcular con el promedio de los últimos 3 años. Ingresa el dividendo anual a mano.',
+    );
+    expect(help.getAttribute('aria-describedby')).toBe(tooltip.id);
+  });
+
+  it('vaciar el dividendo anual manual envía null (vuelve al calculado)', async () => {
+    const fetchMock = mockFetch(routes([{ method: 'PATCH', path: `/api/v1/instruments/${KO}`, status: 200, body: instruments[1] }]));
+    render(<SettingsScreen api={createApi()} />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Instrumentos' }));
+    await screen.findByRole('region', { name: 'Lista de instrumentos' });
+
+    fireEvent.click(within(rowOf('Lista de instrumentos', /^KO/)).getByRole('button', { name: 'Editar' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Editar KO' }));
+    const field = dialog.getByLabelText(/Dividendo anual/) as HTMLInputElement;
+    expect(field.value).toBe('2.04');
+    expect(field.getAttribute('aria-describedby') ?? '').not.toBe('');
+    expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toBe('Vacío = se calcula con el promedio de los últimos 3 años cobrados');
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Guardar' }));
+
+    await vi.waitFor(() => expect(calls(fetchMock)).toContain(`PATCH /api/v1/instruments/${KO}`));
+    expect(lastBody(fetchMock, `PATCH /api/v1/instruments/${KO}`)).toMatchObject({ annualDividendPerShare: null });
   });
 
   it('registra un precio manual (global) con PUT y valida el monto', async () => {

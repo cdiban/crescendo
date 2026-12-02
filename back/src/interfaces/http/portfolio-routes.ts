@@ -187,14 +187,14 @@ export function registerPortfolioRoutes(router: Router, useCases: PortfolioUseCa
   // ── Catálogo ──
   router.add('GET', `${API}/markets`, authed(async () => ok({ items: (await catalog.listMarkets()).map(presentMarket) })));
 
-  router.add('GET', `${API}/instruments`, authed(async (req) => {
+  router.add('GET', `${API}/instruments`, authed(async (req, user) => {
     const r = Reader.query(req.query);
     const filter = { q: r.string('q', { optional: true, max: 50 }), marketCode: r.string('marketCode', { optional: true }), ...r.page() };
     r.finish();
-    return ok(presentPage(await catalog.searchInstruments(filter), presentInstrument));
+    return ok(presentPage(await catalog.searchInstruments(user.id, filter), presentInstrument));
   }));
 
-  router.add('POST', `${API}/instruments`, authed(async (req) => {
+  router.add('POST', `${API}/instruments`, authed(async (req, user) => {
     const r = Reader.body(req.body, ['symbol', 'marketCode', 'name', 'type', 'currency', 'sector', 'industry', 'withholdingRate', 'annualDividendPerShare', 'priceSymbol']);
     const input = {
       symbol: r.string('symbol', { pattern: /^[A-Za-z0-9.-]{1,20}$/ }),
@@ -209,12 +209,12 @@ export function registerPortfolioRoutes(router: Router, useCases: PortfolioUseCa
       priceSymbol: r.nullableString('priceSymbol', { max: 30 }),
     };
     r.finish();
-    return created(presentInstrument(await catalog.createInstrument({ ...input, symbol: input.symbol!, marketCode: input.marketCode!, name: input.name!, type: input.type! })));
+    return created(presentInstrument(await catalog.createInstrument(user.id, { ...input, symbol: input.symbol!, marketCode: input.marketCode!, name: input.name!, type: input.type! })));
   }));
 
-  router.add('GET', `${API}/instruments/:id`, authed(async (req) => ok(presentInstrument(await catalog.getInstrument(idParam(req, 'id'))))));
+  router.add('GET', `${API}/instruments/:id`, authed(async (req, user) => ok(presentInstrument(await catalog.getInstrument(user.id, idParam(req, 'id'))))));
 
-  router.add('PATCH', `${API}/instruments/:id`, authed(async (req) => {
+  router.add('PATCH', `${API}/instruments/:id`, authed(async (req, user) => {
     const id = idParam(req, 'id');
     const r = Reader.body(req.body, ['name', 'type', 'sector', 'industry', 'withholdingRate', 'annualDividendPerShare', 'priceSymbol'], { minProperties: 1 });
     const changes = {
@@ -228,7 +228,7 @@ export function registerPortfolioRoutes(router: Router, useCases: PortfolioUseCa
     };
     r.finish();
     const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined));
-    return ok(presentInstrument(await catalog.updateInstrument(id, defined)));
+    return ok(presentInstrument(await catalog.updateInstrument(user.id, id, defined)));
   }));
 
   router.add('GET', `${API}/instruments/:id/prices`, authed(async (req) => {
@@ -243,13 +243,13 @@ export function registerPortfolioRoutes(router: Router, useCases: PortfolioUseCa
       items: items.map((c) => ({ date: c.date, close: c.close.toString(), source: c.source })),
     });
   }));
-  router.add('PUT', `${API}/instruments/:id/prices`, authed(async (req) => {
+  router.add('PUT', `${API}/instruments/:id/prices`, authed(async (req, user) => {
     const id = idParam(req, 'id');
     const r = Reader.body(req.body, ['date', 'price']);
     const input = { date: r.date('date'), price: r.decimal('price') };
     if (input.price && !input.price.isPositive()) r.errors.push({ field: 'price', message: 'Debe ser mayor que 0' });
     r.finish();
-    return ok(presentInstrument(await prices.setManual(id, input.date!, input.price!)));
+    return ok(presentInstrument(await prices.setManual(user.id, id, input.date!, input.price!)));
   }));
 
   // ── Splits (v0.7) ──

@@ -22,6 +22,7 @@ import { ValidationError } from '../errors.ts';
 import { closeOnOrBefore, dayBefore, inSharesOf, resolvePrice, type CurrentPrice } from './pricing.ts';
 import { perShareAt, sharesAt, type Split } from '../../domain/split.ts';
 import { NotFoundError } from '../errors.ts';
+import { annualDividendsOf } from './annual-dividend.ts';
 import type { Clock } from '../ports/clock.ts';
 import type { Repositories } from '../ports/repositories.ts';
 import type { UnitOfWork } from '../ports/unit-of-work.ts';
@@ -309,11 +310,12 @@ export class Portfolio {
     ]);
     const instruments = new Map((await r.instruments.findByIds([...new Set(trades.map((t) => t.instrumentId))])).map((i) => [i.id, i]));
     const ids = [...instruments.keys()];
-    const [quotes, closes, markets, splits] = await Promise.all([
+    const [quotes, closes, markets, splits, annual] = await Promise.all([
       r.prices.quotes(ids),
       r.prices.latestCloses(ids, asOf),
       r.markets.list(),
       r.splits.listByInstruments(ids),
+      annualDividendsOf(r, userId, this.#clock.today()),
     ]);
     const perAccount = computeHoldings(
       trades,
@@ -342,7 +344,7 @@ export class Portfolio {
       const instrument = instruments.get(h.instrumentId)!;
       const own = dividends.filter((d) => d.instrumentId === h.instrumentId && (h.accountId === null || d.accountId === h.accountId));
       const rate = effectiveWithholdingRate(instrument, marketByCode.get(instrument.marketCode)!);
-      return this.#position(h, instrument, own, windowStart, rep, prices.get(h.instrumentId) ?? null, rate);
+      return this.#position(h, instrument, annual(instrument).effective, own, windowStart, rep, prices.get(h.instrumentId) ?? null, rate);
     });
     return { views, instruments };
   }
@@ -413,13 +415,14 @@ export class Portfolio {
   #position(
     h: Row,
     instrument: Instrument,
+    /** (v0.8) Dividendo anual vigente: manual ?? calculado. Todo lo derivado (ingreso esperado, yields, resumen, asignación, proyección) sale de aquí. */
+    adps: Decimal | null,
     dividends: Dividend[],
     windowStart: string,
     rep: Reporter,
     price: CurrentPrice | null,
     withholdingRate: Decimal,
   ): PositionView {
-    const adps = instrument.annualDividendPerShare;
     const months = new Set(dividends.filter((d) => d.paymentDate > windowStart).map((d) => monthOf(d.paymentDate)));
     const expected = adps === null ? null : roundAmount(h.quantity.mul(adps));
     const costBasisAtCurrentRate = roundAmount(rep.atCurrent(h.costBasis, instrument.currency));

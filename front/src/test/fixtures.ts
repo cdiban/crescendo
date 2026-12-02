@@ -21,6 +21,7 @@ export const accounts: Account[] = [
 const instrument = (over: Partial<Instrument>): Instrument => ({
   id: PEHUENCHE, symbol: 'PEHUENCHE', marketCode: 'XSGO', name: 'Pehuenche', type: 'STOCK', currency: 'CLP',
   sector: 'Energy', industry: 'Electric', withholdingRate: null, effectiveWithholdingRate: '0', annualDividendPerShare: '266',
+  effectiveAnnualDividendPerShare: '266', annualDividendSource: 'MANUAL', annualDividendNeedsManual: false,
   priceSymbol: null, effectivePriceSymbol: 'PEHUENCHE.SN',
   lastPrice: { date: '2026-10-02', price: '2701', currency: 'CLP', asOf: '2026-10-02T19:00:00Z', source: 'PROVIDER', previousClose: '2690' },
   ...over,
@@ -28,9 +29,9 @@ const instrument = (over: Partial<Instrument>): Instrument => ({
 
 export const instruments: Instrument[] = [
   instrument({}),
-  instrument({ id: KO, symbol: 'KO', marketCode: 'US', name: 'Coca-Cola', currency: 'USD', sector: 'Consumer', industry: 'Beverages', effectiveWithholdingRate: '0.15', annualDividendPerShare: '2.04',
+  instrument({ id: KO, symbol: 'KO', marketCode: 'US', name: 'Coca-Cola', currency: 'USD', sector: 'Consumer', industry: 'Beverages', effectiveWithholdingRate: '0.15', annualDividendPerShare: '2.04', effectiveAnnualDividendPerShare: '2.04',
     effectivePriceSymbol: 'KO', lastPrice: { date: '2026-10-03', price: '68.2', currency: 'USD', asOf: '2026-10-03T15:59:00Z', source: 'PROVIDER', previousClose: '68.5' } }),
-  instrument({ id: BITO, symbol: 'BITO', marketCode: 'US', name: 'BITO', type: 'ETF', currency: 'USD', sector: null, industry: null, withholdingRate: '0.3', effectiveWithholdingRate: '0.3', annualDividendPerShare: null,
+  instrument({ id: BITO, symbol: 'BITO', marketCode: 'US', name: 'BITO', type: 'ETF', currency: 'USD', sector: null, industry: null, withholdingRate: '0.3', effectiveWithholdingRate: '0.3', annualDividendPerShare: null, effectiveAnnualDividendPerShare: null, annualDividendSource: null,
     priceSymbol: 'BITO-X', effectivePriceSymbol: 'BITO-X', lastPrice: null }),
 ];
 

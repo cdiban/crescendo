@@ -4,9 +4,11 @@ import { effectiveWithholdingRate, SYMBOL_PATTERN, type Instrument, type Instrum
 import { derivePriceSymbol, type PriceSource } from '../../domain/market-data.ts';
 import type { Market } from '../../domain/market.ts';
 import { NotFoundError } from '../errors.ts';
+import type { Clock } from '../ports/clock.ts';
 import type { Page } from '../ports/page.ts';
 import type { InstrumentFilter, Repositories } from '../ports/repositories.ts';
 import type { UnitOfWork } from '../ports/unit-of-work.ts';
+import { annualDividendsOf, type AnnualDividendSource } from './annual-dividend.ts';
 import { failIf } from './shared.ts';
 
 export type QuoteView = { price: Decimal; currency: Currency; date: string; asOf: Date; source: PriceSource; previousClose: Decimal | null };
@@ -15,6 +17,10 @@ export type InstrumentView = Instrument & {
   /** Símbolo usado con el proveedor; null = sin cobertura (sólo precio manual). */
   effectivePriceSymbol: string | null;
   lastPrice: QuoteView | null;
+  /** (v0.8) Para el usuario que consulta: manual ?? calculado ?? null, su origen y la alerta. */
+  effectiveAnnualDividendPerShare: Decimal | null;
+  annualDividendSource: AnnualDividendSource | null;
+  annualDividendNeedsManual: boolean;
 };
 
 export type InstrumentInput = {
@@ -43,13 +49,21 @@ function checkRates(changes: Pick<InstrumentInput, 'withholdingRate' | 'annualDi
   ]);
 }
 
-export async function viewInstruments(repos: Repositories, instruments: Instrument[]): Promise<InstrumentView[]> {
-  const [markets, quotes] = await Promise.all([repos.markets.list(), repos.prices.quotes(instruments.map((i) => i.id))]);
+export async function viewInstruments(repos: Repositories, instruments: Instrument[], userId: string, today: string): Promise<InstrumentView[]> {
+  const [markets, quotes, annual] = await Promise.all([
+    repos.markets.list(),
+    repos.prices.quotes(instruments.map((i) => i.id)),
+    annualDividendsOf(repos, userId, today),
+  ]);
   const byCode = new Map(markets.map((m) => [m.code, m]));
   return instruments.map((i) => {
     const q = quotes.get(i.id);
+    const dividend = annual(i);
     return {
       ...i,
+      effectiveAnnualDividendPerShare: dividend.effective,
+      annualDividendSource: dividend.source,
+      annualDividendNeedsManual: dividend.needsManual,
       effectiveWithholdingRate: effectiveWithholdingRate(i, byCode.get(i.marketCode)!),
       effectivePriceSymbol: derivePriceSymbol(i),
       lastPrice: q ? { price: q.price, currency: i.currency, date: q.date, asOf: q.asOf, source: q.source, previousClose: q.previousClose } : null,
@@ -62,31 +76,33 @@ export const PRICE_SYMBOL_PATTERN = /^[A-Za-z0-9.\-^=]{1,30}$/;
 
 export class Catalog {
   readonly #uow: UnitOfWork;
+  readonly #clock: Clock;
 
-  constructor(deps: { uow: UnitOfWork }) {
+  constructor(deps: { uow: UnitOfWork; clock: Clock }) {
     this.#uow = deps.uow;
+    this.#clock = deps.clock;
   }
 
   listMarkets(): Promise<Market[]> {
     return this.#uow.read((r) => r.markets.list());
   }
 
-  searchInstruments(filter: InstrumentFilter): Promise<Page<InstrumentView>> {
+  searchInstruments(userId: string, filter: InstrumentFilter): Promise<Page<InstrumentView>> {
     return this.#uow.read(async (r) => {
       const result = await r.instruments.search(filter);
-      return { items: await viewInstruments(r, result.items), total: result.total };
+      return { items: await viewInstruments(r, result.items, userId, this.#clock.today()), total: result.total };
     });
   }
 
-  getInstrument(id: string): Promise<InstrumentView> {
+  getInstrument(userId: string, id: string): Promise<InstrumentView> {
     return this.#uow.read(async (r) => {
       const instrument = await r.instruments.findById(id);
       if (!instrument) throw new NotFoundError('El instrumento');
-      return (await viewInstruments(r, [instrument]))[0]!;
+      return (await viewInstruments(r, [instrument], userId, this.#clock.today()))[0]!;
     });
   }
 
-  createInstrument(input: InstrumentInput): Promise<InstrumentView> {
+  createInstrument(userId: string, input: InstrumentInput): Promise<InstrumentView> {
     return this.#uow.transaction(async (r) => {
       const symbol = input.symbol.trim().toUpperCase();
       const market = await r.markets.findByCode(input.marketCode);
@@ -110,11 +126,11 @@ export class Catalog {
         priceSymbol: input.priceSymbol ?? null,
         priceSyncedSymbol: null,
       });
-      return (await viewInstruments(r, [instrument]))[0]!;
+      return (await viewInstruments(r, [instrument], userId, this.#clock.today()))[0]!;
     });
   }
 
-  updateInstrument(id: string, changes: InstrumentChanges): Promise<InstrumentView> {
+  updateInstrument(userId: string, id: string, changes: InstrumentChanges): Promise<InstrumentView> {
     return this.#uow.transaction(async (r) => {
       const current = await r.instruments.findById(id);
       if (!current) throw new NotFoundError('El instrumento');
@@ -128,7 +144,7 @@ export class Catalog {
         updated = { ...updated, priceSyncedSymbol: null };
       }
       await r.instruments.update(updated);
-      return (await viewInstruments(r, [updated]))[0]!;
+      return (await viewInstruments(r, [updated], userId, this.#clock.today()))[0]!;
     });
   }
 }

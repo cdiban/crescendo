@@ -1,9 +1,10 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, TriangleAlert } from 'lucide-react';
 import { ApiError, type Account, type Api, type Currency, type Instrument, type InstrumentType, type Market, type Preferences, type Split } from '../../api/client.ts';
 import { InputError } from '../../api/errors.ts';
 import { DataTable, Pager } from '../../components/DataTable.tsx';
 import { FormField, FormGrid } from '../../components/form.tsx';
+import { HelpTip } from '../../components/HelpTip.tsx';
 import { ConfirmDialog, Modal } from '../../components/Modal.tsx';
 import { Badge, ErrorAlert, PageHeader, Success } from '../../components/ui.tsx';
 import { formatDate, formatMoney, parseAmountInput, formatPercent, formatUnitPrice, fractionToPercent, normalizeDecimal, percentToFraction } from '../../lib/format.ts';
@@ -17,6 +18,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const LIMIT = 100;
 const NUM = 'text-right tabular-nums';
+const NEEDS_MANUAL_HELP =
+  'Menos de 12 meses en cartera: no se puede calcular con el promedio de los últimos 3 años. Ingresa el dividendo anual a mano.';
 
 export function SettingsScreen({ api }: { api: Api }) {
   return (
@@ -475,7 +478,25 @@ function InstrumentsSection({ api }: { api: Api }) {
                   {formatPercent(i.effectiveWithholdingRate)}
                   {i.withholdingRate === null && <span className="text-xs text-muted-foreground"> (mercado)</span>}
                 </TableCell>
-                <TableCell className={NUM}>{i.annualDividendPerShare === null ? '—' : formatMoney(i.annualDividendPerShare, i.currency)}</TableCell>
+                <TableCell className={NUM}>
+                  {i.effectiveAnnualDividendPerShare === null ? (
+                    '—'
+                  ) : (
+                    <>
+                      <span className="block">{formatMoney(i.effectiveAnnualDividendPerShare, i.currency)}</span>
+                      <span className="block text-xs text-muted-foreground">{i.annualDividendSource === 'MANUAL' ? 'Manual' : 'Calculado'}</span>
+                    </>
+                  )}
+                  {i.annualDividendNeedsManual && (
+                    <span className="mt-1 flex items-center justify-end gap-1">
+                      <Badge tone="warn">
+                        <TriangleAlert aria-hidden="true" />
+                        Ingresar a mano
+                      </Badge>
+                      <HelpTip label="dividendo anual">{NEEDS_MANUAL_HELP}</HelpTip>
+                    </span>
+                  )}
+                </TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
                     <Button size="sm" variant="outline" onClick={() => setEditing(i)}>
@@ -540,8 +561,8 @@ function DetailsFields({ ids, value, onChange }: { ids: string; value: Instrumen
       <FormField label="Retención (%)" htmlFor={`${ids}-wh`} hint="Vacío usa la del mercado">
         <Input id={`${ids}-wh`} inputMode="decimal" value={value.withholding} onChange={set('withholding')} />
       </FormField>
-      <FormField label="Dividendo anual por acción" htmlFor={`${ids}-div`}>
-        <Input id={`${ids}-div`} inputMode="decimal" value={value.annualDividend} onChange={set('annualDividend')} />
+      <FormField label="Dividendo anual por acción" htmlFor={`${ids}-div`} hint="Vacío = se calcula con el promedio de los últimos 3 años cobrados">
+        <Input id={`${ids}-div`} aria-describedby={`${ids}-div-hint`} inputMode="decimal" value={value.annualDividend} onChange={set('annualDividend')} />
       </FormField>
     </>
   );

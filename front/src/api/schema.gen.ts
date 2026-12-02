@@ -778,8 +778,14 @@ export interface components {
             /** @description Override de retención; null = usa la del mercado */
             withholdingRate: components["schemas"]["Decimal"] | null;
             effectiveWithholdingRate: components["schemas"]["Decimal"];
-            /** @description Dividendo anual esperado por acción (manual */
+            /** @description Dividendo anual por acción **manual** (moneda del instrumento, global). Es el que se edita; null = sin manual (se usa el calculado, v0.8) */
             annualDividendPerShare: components["schemas"]["Decimal"] | null;
+            /** @description (v0.8) Valor vigente para el usuario autenticado: manual ?? calculado ?? null (ver convención v0.8) */
+            effectiveAnnualDividendPerShare: components["schemas"]["Decimal"] | null;
+            /** @description (v0.8) Origen del valor vigente; null si no hay */
+            annualDividendSource: ("MANUAL" | "CALCULATED") | null;
+            /** @description (v0.8) true si el usuario tiene hoy posición abierta en el instrumento y el calculado es null (ninguna ventana de 12 meses completa), haya o no manual */
+            annualDividendNeedsManual: boolean;
             /** @description (v0.4) Override del símbolo en el proveedor de precios; null = derivado */
             priceSymbol: string | null;
             /** @description (v0.4) Símbolo usado con el proveedor (XSGO → "<SYMBOL>.SN", US → símbolo con "." reemplazado por "-"); null = sin cobertura (sólo precio manual) */
@@ -1109,8 +1115,9 @@ export interface components {
             /** @description Dividendos PAID cobrados (histórico total) */
             dividendsGross: components["schemas"]["Decimal"];
             dividendsNet: components["schemas"]["Decimal"];
+            /** @description (v0.8) Valor **vigente** (manual ?? calculado), igual al effectiveAnnualDividendPerShare del instrumento */
             annualDividendPerShare: components["schemas"]["Decimal"] | null;
-            /** @description quantity × annualDividendPerShare */
+            /** @description quantity × annualDividendPerShare (vigente) */
             expectedAnnualIncomeGross: components["schemas"]["Decimal"] | null;
             /** @description annualDividendPerShare / averageCost */
             yieldOnCost: components["schemas"]["Decimal"] | null;
@@ -1356,7 +1363,7 @@ export interface components {
                 netYearToDate: components["schemas"]["Decimal"];
                 netLast12Months: components["schemas"]["Decimal"];
                 netTotal: components["schemas"]["Decimal"];
-                /** @description Σ quantity × annualDividendPerShare a TC actual */
+                /** @description Σ quantity × annualDividendPerShare vigente (v0.8) a TC actual */
                 expectedAnnualGross: components["schemas"]["Decimal"];
                 /** @description (v0.4) expectedAnnualGross / marketValue */
                 currentYield?: components["schemas"]["Decimal"] | null;

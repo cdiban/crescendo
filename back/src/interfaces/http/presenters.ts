@@ -50,6 +50,9 @@ export const presentInstrument = (i: InstrumentView) => ({
   withholdingRate: sn(i.withholdingRate),
   effectiveWithholdingRate: s(i.effectiveWithholdingRate),
   annualDividendPerShare: sn(i.annualDividendPerShare),
+  effectiveAnnualDividendPerShare: sn(i.effectiveAnnualDividendPerShare),
+  annualDividendSource: i.annualDividendSource,
+  annualDividendNeedsManual: i.annualDividendNeedsManual,
   priceSymbol: i.priceSymbol,
   effectivePriceSymbol: i.effectivePriceSymbol,
   lastPrice: i.lastPrice

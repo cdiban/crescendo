@@ -15,7 +15,7 @@ type FieldProps = {
   children: ReactNode;
 };
 
-/** Etiqueta + control + ayuda. */
+/** Etiqueta + control + ayuda (la ayuda tiene id `${htmlFor}-hint` para aria-describedby). */
 export function FormField({ label, htmlFor, hint, className, children }: FieldProps) {
   return (
     <div className={cn('grid min-w-0 content-start gap-1.5', className)}>
@@ -24,7 +24,11 @@ export function FormField({ label, htmlFor, hint, className, children }: FieldPr
         {label}
       </Label>
       {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {hint && (
+        <p id={`${htmlFor}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

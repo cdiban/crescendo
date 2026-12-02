@@ -44,7 +44,7 @@ export function buildContainer(config: Pick<Config, 'databaseUrl' | 'sessionTtlH
   const tokens = new CryptoTokenGenerator();
   const clock = new SystemClock();
   const uow = new TypeOrmUnitOfWork(dataSource);
-  const catalog = new Catalog({ uow });
+  const catalog = new Catalog({ uow, clock });
   const accounts = new Accounts({ uow });
   const trades = new Trades({ uow });
   const dividends = new Dividends({ uow });
@@ -70,7 +70,7 @@ export function buildContainer(config: Pick<Config, 'databaseUrl' | 'sessionTtlH
       fxRates: new FxRates({ uow, clock }),
       // La API nunca lo usa: sólo el worker y la CLI sync-fx llaman a la fuente externa.
       syncFx: new SyncFx({ uow, provider: new MindicadorFxRateProvider(), clock, log }),
-      prices: new Prices({ uow }),
+      prices: new Prices({ uow, clock }),
       splits: new Splits({ uow, clock }),
       // Igual que syncFx: sólo el worker y la CLI sync-prices salen a internet.
       syncPrices: new SyncPrices({

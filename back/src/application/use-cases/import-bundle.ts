@@ -110,7 +110,7 @@ export class ImportBundle {
       for (const i of bundle.instruments) {
         const existing = await r.instruments.findBySymbol(i.symbol, i.marketCode);
         if (!existing) {
-          instrumentIds.set(`${i.marketCode}:${i.symbol}`, (await catalog.createInstrument(i)).id);
+          instrumentIds.set(`${i.marketCode}:${i.symbol}`, (await catalog.createInstrument(user.id, i)).id);
           created += 1;
           continue;
         }
@@ -120,7 +120,7 @@ export class ImportBundle {
           ...(existing.industry === null && i.industry !== null ? { industry: i.industry } : {}),
           ...(existing.annualDividendPerShare === null && i.annualDividendPerShare !== null ? { annualDividendPerShare: i.annualDividendPerShare } : {}),
         };
-        if (Object.keys(fill).length > 0) await catalog.updateInstrument(existing.id, fill);
+        if (Object.keys(fill).length > 0) await catalog.updateInstrument(user.id, existing.id, fill);
       }
       const instrumentId = (marketCode: string, symbol: string, where: string) => {
         const id = instrumentIds.get(`${marketCode}:${symbol}`);
