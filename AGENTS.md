@@ -66,8 +66,8 @@ El dueño tiene su `.env` real y sus datos reales en el volumen `db-data`. Puede
   - `docker compose down -v`.
   - `--env-file .env.example`.
   - Recrear `db`.
-  - Leer, modificar o usar el usuario del dueño ni sus datos.
-- **Reconstruir siempre con `--no-deps`:** `docker compose up -d --build --no-deps <api|worker|web>`.
+  - Modificar el usuario del dueño ni sus datos, ni usarlos para pruebas. Leerlos sólo cuando el usuario lo pida.
+- **Reconstruir siempre con `--no-deps`:** `docker compose up -d --build --no-deps <api|worker|web>`. El worker no tiene `build`: usa la imagen que construye `api`, así que se reconstruyen juntos (`--no-deps api worker`).
 - **Antes de detener o reiniciar servicios compartidos** (`db`, `db-test`, `api`, `web`), avisa a la sesión que los está usando.
 - **Usuarios de prueba:** solo `*@example.com`. Crear usuarios requiere aprobación del usuario.
 

@@ -85,5 +85,5 @@ Regla de dependencias (verificada por un test automático `architecture.test.ts`
 ## Operación del stack local (agentes)
 
 - El dueño tiene un `.env` propio y sus datos reales en el volumen `db-data`. **Nunca** usar `--env-file .env.example`, `down -v` ni recrear `db`.
-- Comandos permitidos: `docker compose up -d --build --no-deps <api|worker|web>` (siempre `--no-deps`, sin `--env-file`), `docker compose exec ...`, `docker compose logs ...`. `db-test` sólo con `--profile test`.
-- Usuarios de prueba: `*@example.com`. Nunca leer, modificar ni usar el usuario del dueño.
+- Comandos permitidos: `docker compose up -d --build --no-deps <api|worker|web>` (siempre `--no-deps`, sin `--env-file`; el worker usa la imagen de `api`, así que se reconstruyen juntos: `--no-deps api worker`), `docker compose exec ...`, `docker compose logs ...`. `db-test` sólo con `--profile test`.
+- Usuarios de prueba: `*@example.com`. Nunca modificar ni usar para pruebas el usuario del dueño; leer sus datos sólo cuando el usuario lo pida.
